@@ -1,0 +1,104 @@
+# bidscout AI config — Copper Consulting Agency.
+# A LIST of backends, not a single one. Discovery fans out across the
+# enabled backends in parallel; results merge and dedupe by URL; one
+# backend failing never stops the run. No keys are stored in this file:
+# use `api_key_env` and put the key in the environment. Nothing here
+# spends money on its own — backends are configured by the owner later.
+# With no backends configured, the rules provider runs alone.
+#
+# Tiers (to save money): `light` = cheap/fast/flash/small — does the
+# generic work (propose, judge, extract). `heavy` = big/advanced/
+# expensive — only for deep analysis and for escalating low-confidence
+# light judgements. Light is the default wherever it is safe.
+
+max_concurrency = 3
+backend_timeout_secs = 60
+
+# Local small model via Ollama — free, no key. Enabled by default; if
+# Ollama is not running, this backend fails fast and the rules provider
+# takes over. Install Ollama, then: ollama pull hermes3 && ollama serve
+[[backend]]
+name = "ollama-local"
+mode = "api"
+tier = "light"
+base_url = "http://localhost:11434/v1"
+model = "hermes3"
+cost_hint = 0.0
+enabled = true
+
+# --- Examples (all disabled — uncomment and fill in to use) ---
+# Cheap/flash API model for generic tasks (light tier).
+# [[backend]]
+# name = "flash-api"
+# mode = "api"
+# tier = "light"
+# base_url = "https://api.openai.com/v1"
+# api_key_env = "OPENAI_API_KEY"
+# model = "gpt-4o-mini"
+# cost_hint = 0.1
+# enabled = true
+
+# GLM (Zhipu) — also an OpenAI-compatible endpoint, model is a free string.
+# [[backend]]
+# name = "glm-api"
+# mode = "api"
+# tier = "light"
+# base_url = "https://open.bigmodel.cn/api/paas/v4"
+# api_key_env = "GLM_API_KEY"
+# model = "glm-5"
+# cost_hint = 0.1
+# enabled = true
+
+# Frontier model for heavy lifting (heavy tier).
+# [[backend]]
+# name = "frontier-api"
+# mode = "api"
+# tier = "heavy"
+# base_url = "https://api.anthropic.com/v1"
+# api_key_env = "ANTHROPIC_API_KEY"
+# model = "claude-haiku-4-5"
+# cost_hint = 1.0
+# enabled = true
+
+# Claude Code harness — brings its own auth, no key stored here.
+# [[backend]]
+# name = "claude-code"
+# mode = "harness"
+# tier = "heavy"
+# harness = "claude"
+# cost_hint = 0.5
+# enabled = true
+
+# Kilo Code harness.
+# [[backend]]
+# name = "kilo-code"
+# mode = "harness"
+# tier = "heavy"
+# harness = "kilo"
+# enabled = true
+
+# OpenCode harness.
+# [[backend]]
+# name = "opencode"
+# mode = "harness"
+# tier = "heavy"
+# harness = "opencode"
+# enabled = true
+
+# Custom command escape hatch: any command that reads the prompt on
+# stdin and prints its answer on stdout.
+# [[backend]]
+# name = "my-wrapper"
+# mode = "harness"
+# tier = "heavy"
+# harness = "/home/owner/bin/my-ai-wrapper --quiet"
+# enabled = true
+
+# Routing table (task -> tier). Light is the default wherever it is
+# safe; heavy is only spent where needed.
+[routing]
+propose = "light"
+judge = "light"
+extract = "light"
+analyze = "heavy"
+light_confidence_threshold = 0.6

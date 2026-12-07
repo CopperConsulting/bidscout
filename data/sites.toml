@@ -1,0 +1,83 @@
+# bidscout site registry — Copper Consulting Agency.
+# Regions are data, not code: edit this file to add regions and sites,
+# or let `bidscout discover` / `bidscout add` extend it.
+# Status rules: a site is `verified` only after a live HTTP check in the
+# same run classified the page as a real procurement site. A `candidate`
+# never overwrites a `verified` site. Three consecutive failed live
+# checks mark a site `dead`.
+#
+# Seeded 2026-12-06 with the real Louisiana sources the owner already
+# works with (all started as `candidate`). Statuses below are the result
+# of the live `discover --state LA` + `check --state LA` runs on Dec 6:
+# LaPAC, BidNet Direct, and Source Louisiana verified live; BidExpress
+# stayed candidate (HTTP 403 from its bot protection, 2 failures so
+# far). No other states' sites are seeded — other regions start empty
+# and the AI proposes candidates for them.
+#
+[[site]]
+name = "LaPAC"
+country = "US"
+state = "LA"
+county = ""
+municipality = ""
+base_url = "https://wwwcfprd.doa.louisiana.gov/osp/lapac/pubmain.cfm"
+listing_url = "https://wwwcfprd.doa.louisiana.gov/osp/lapac/srchopen.cfm?comparedate=O&datestart=&keywordscheck=all&catno=all&deptno=all&keywords=&dateend=&order=descending&sort=opendate"
+portal_type = "lapac"
+auth_required = false
+status = "verified"
+discovered = "2026-12-06"
+last_checked = "2026-12-06"
+failures = 0
+check_reason = "bid-listing page: 9 bid keywords (bid, bids, bidding, procurement, solicitation, solicitations, rfp, vendor, vendors) and 9 listing link(s)"
+notes = "Louisiana Procurement and Contract Network — public, no login. Listing URL is the one bidfind's live sync fetches."
+
+[[site]]
+name = "BidNet Direct — Louisiana Purchasing Group"
+country = "US"
+state = "LA"
+county = ""
+municipality = ""
+base_url = "https://www.bidnetdirect.com/louisiana"
+listing_url = "https://www.bidnetdirect.com/louisiana"
+portal_type = "bidnet"
+auth_required = true
+status = "verified"
+discovered = "2026-12-06"
+last_checked = "2026-12-06"
+failures = 0
+check_reason = "bid-listing page: 7 bid keywords (bid, bids, bidding, solicitation, solicitations, vendor, vendors) and 52 listing link(s)"
+notes = "Login-gated portal; free Basic vendor account registered Dec 6, 2026. Bot protection is inconsistent: curl got HTTP 403, while the live check with a browser user-agent got through Dec 6, 2026."
+
+[[site]]
+name = "BidExpress"
+country = "US"
+state = "LA"
+county = ""
+municipality = ""
+base_url = "https://bidexpress.com"
+listing_url = "https://bidexpress.com"
+portal_type = "bidexpress"
+auth_required = true
+status = "candidate"
+discovered = "2026-12-06"
+last_checked = "2026-12-06"
+failures = 2
+check_reason = "HTTP 403 — page did not load"
+notes = "Login-gated portal; free vendor account registered Dec 6, 2026 (Contractor Vendor ID on file with the owner)."
+
+[[site]]
+name = "Source Louisiana (SupplierOne)"
+country = "US"
+state = "LA"
+county = ""
+municipality = ""
+base_url = "https://louisiana.supplierone.co/"
+listing_url = "https://louisiana.supplierone.co/"
+portal_type = "directory"
+auth_required = true
+status = "verified"
+discovered = "2026-12-06"
+last_checked = "2026-12-06"
+failures = 0
+check_reason = "supplier-directory page: 2 directory keywords (register, business)"
+notes = "Statewide supplier directory and connection hub (LED), not a bid-listing page — portal_type 'directory' is checked with directory keywords. Free profile registered Dec 6, 2026, under review."

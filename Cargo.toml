@@ -1,0 +1,21 @@
+[package]
+name = "bidscout"
+version = "0.1.0"
+edition = "2021"
+description = "AI-assisted procurement-site discovery for Copper Consulting Agency — finds where bids live, state by state, municipality by municipality, and keeps a verified registry of contracting sites"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "bidscout"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process"] }
+toml = "0.8"
+
+[profile.release]
+opt-level = 2
