@@ -6,6 +6,25 @@ The discovery front-end for the bidding tools: it finds **where bids live** — 
 
 **Status: built and tested locally. Live on GitHub: https://github.com/CopperConsulting/bidscout.** There are no clients, no past-performance claims, no testimonials, and no deployed links associated with this tool. See `PROOF.md` for the actual terminal output of the build, tests, and live discovery runs.
 
+### Sample snapshot (fictional data)
+
+The ops pipeline (CopperConsulting/sample-data, commit
+`a1b2c3d`) is now **56 entries**, superseding the Dec 6 figure of 168
+entries. Key live items: TRDA lighting 1000000007 due Dec 7, 11:59pm CT
+— Northgate Supply quote $12,480, conditional go; biosolids 1000000009 due Dec 8,
+2pm — trust email sent, Sample Environmental Co. top sub, bid only if sub
+under $64/ton; grass 1000000010 due Dec 15, open; diesel meters
+1000000003 due Dec 9, target/conditional — no supplier reply yet; pharma
+open; sample tobacco 1000000004 due Dec 16, target; sample debris
+vegetative debris 1000000011 due Dec 17, open. No-go: mud jack 1000000006,
+Kenner grass 1000000002 (Dec 22), voting-machine hauling
+1000000001 (Dec 18), library courier 1000000012 (Dec 28,
+(Dec 28, no-go on current facts). Sample bulk salt 1000000008
+(Dec 17, sample supplier acknowledgement only) is not counted in
+the sample file. `data/sites.toml` is unchanged — site statuses
+checks. TX/MS/AL/GA/FL expansion is a separate search in progress, not a
+registry update.
+
 **Discovery only.** bidscout never submits a bid, never creates an account, never auto-registers anywhere. A site is `verified` only after a live HTTP check in the same run classified the page as a real procurement site. The AI proposes and judges; the live check decides.
 
 ## What it does
