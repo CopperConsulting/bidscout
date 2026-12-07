@@ -172,20 +172,18 @@ impl BackendConfig {
         None
     }
 
-    /// The model name to send, or a sensible default per mode.
-    pub fn model_name(&self) -> String {
-        self.model
-            .clone()
-            .filter(|m| !m.trim().is_empty())
-            .unwrap_or_else(|| "hermes3".to_string())
+    /// The model name to send, if one is configured. There is no
+    /// implicit default: a missing model is a config error at call
+    /// time, never a silent fallback to a local model.
+    pub fn model_name(&self) -> Option<String> {
+        self.model.clone().filter(|m| !m.trim().is_empty())
     }
 
-    /// The base URL to call, or the local Ollama default for API mode.
-    pub fn base_url_or_default(&self) -> String {
-        self.base_url
-            .clone()
-            .filter(|u| !u.trim().is_empty())
-            .unwrap_or_else(|| "http://localhost:11434/v1".to_string())
+    /// The base URL to call, if one is configured. There is no
+    /// implicit default: a missing base URL is a config error at call
+    /// time, never a silent fallback to a local Ollama server.
+    pub fn base_url(&self) -> Option<String> {
+        self.base_url.clone().filter(|u| !u.trim().is_empty())
     }
 }
 

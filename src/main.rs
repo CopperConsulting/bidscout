@@ -852,8 +852,8 @@ fn ai_list(cfg: &AiConfig, path: &PathBuf) {
             let detail = match b.mode {
                 ai_config::BackendMode::Api => format!(
                     "{} model={}",
-                    b.base_url_or_default(),
-                    b.model_name()
+                    b.base_url().as_deref().unwrap_or("(no base_url set)"),
+                    b.model_name().as_deref().unwrap_or("(no model set)")
                 ),
                 ai_config::BackendMode::Harness => format!(
                     "harness={}",

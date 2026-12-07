@@ -5,8 +5,96 @@ Actual terminal output, captured 2026-12-06. Toolchain: `rustc 1.100.1`,
 `~/workspace/portfolio/rust/bidscout` unless a `--registry` /
 `--ai-config` flag says otherwise. Nothing here is faked or hand-written:
 each block below is the verbatim output of the command shown, including
-its exit code. Status: built and tested locally, NOT deployed, NOT
-pushed to GitHub (the repo does not exist yet).
+its exit code. Status: built and tested locally. Live on GitHub:
+https://github.com/CopperConsulting/bidscout (pushed Dec 6, 2026).
+
+## 0. Default change (Dec 6, 2026) — rules-only, Ollama opt-in
+
+Owner correction: bidscout must NOT default to Ollama local — local
+models are very heavy and most computers cannot run them. What changed
+(`data/ai.toml`, `src/ai_config.rs`, `src/ai.rs`, `src/main.rs`,
+`README.md`, this file):
+- `data/ai.toml` ships with NO backend enabled. The `ollama-local`
+  entry is commented out as an opt-in example, with a plain note that
+  local models are very heavy and most computers cannot run them.
+- The code no longer silently defaults a missing `base_url`/`model`
+  to Ollama: `BackendConfig::base_url()` / `model_name()` now return
+  `Option` — a missing value is a clear config error at call time
+  ("no base_url configured ... no default endpoint is assumed").
+- Out of the box the default is the rules provider only (no key, no
+  model, no harness, no spend). The tool works fully on rules + live
+  checks with a fresh clone and zero AI setup. Sections 4–5 and 9
+  below are the Dec 6 record from BEFORE this change (they show the
+  old enabled `ollama-local` backend failing fast); the fresh
+  verification of the new default is this section.
+
+Command: `./target/debug/bidscout ai list`
+
+```
+AI config: data/ai.toml
+No backends configured — rules provider only.
+Add [[backend]] entries to data/ai.toml, or set BIDSCOUT_AI_MODE=api|harness.
+
+Routing (task -> tier):
+  propose  -> light
+  judge    -> light
+  extract  -> light
+  analyze  -> heavy
+  light confidence threshold: 0.6 (below this, a light judgement escalates to heavy)
+
+Limits: max_concurrency=3  backend_timeout_secs=60
+Rules provider is always available as the fallback (no key, no model, no harness).
+AI_LIST_EXIT=0
+```
+
+Command: `./target/debug/bidscout ai check`
+
+```
+NAME             MODE     TIER    STATUS   DETAIL
+rules            rules    light   ok       rules fallback — always available, no key, no model, no harness (0 ms)
+AI_CHECK_EXIT=0
+```
+
+Command: `./target/debug/bidscout --registry /tmp/verify-sites.toml discover --state LA`
+(a copy of the seeded registry, so the shipped `data/sites.toml` is
+not mutated by the verification run)
+
+```
+Discovering procurement sites for US / LA
+
+AI DRAFT — FOR HUMAN REVIEW ONLY
+note: no AI backends configured or enabled — rules fallback: no proposals (add candidates with `bidscout add`, or configure a backend in data/ai.toml)
+
+AI proposed no candidate sites for this region.
+
+Verifying 4 site(s) with a live HTTP check...
+
+[VERIFIED] LaPAC — https://wwwcfprd.doa.louisiana.gov/osp/lapac/srchopen.cfm?comparedate=O&datestart=&keywordscheck=all&catno=all&deptno=all&keywords=&dateend=&order=descending&sort=opendate
+  live check: bid-listing page: 9 bid keywords (bid, bids, bidding, procurement, solicitation, solicitations, rfp, vendor, vendors) and 9 listing link(s)
+  AI DRAFT — FOR HUMAN REVIEW ONLY AI judge (rules): looks like a bid page (confidence 0.80) — rules: bid-listing page: 9 bid keywords (bid, bids, bidding, procurement, solicitation, solicitations, rfp, vendor, vendors) and 9 listing link(s)
+
+[VERIFIED] BidNet Direct — Louisiana Purchasing Group — https://www.bidnetdirect.com/louisiana
+  live check: bid-listing page: 7 bid keywords (bid, bids, bidding, solicitation, solicitations, vendor, vendors) and 52 listing link(s)
+  AI DRAFT — FOR HUMAN REVIEW ONLY AI judge (rules): looks like a bid page (confidence 0.80) — rules: bid-listing page: 7 bid keywords (bid, bids, bidding, solicitation, solicitations, vendor, vendors) and 52 listing link(s)
+
+[candidate] BidExpress — https://bidexpress.com
+  live check: HTTP 403 — page did not load
+
+[VERIFIED] Source Louisiana (SupplierOne) — https://louisiana.supplierone.co/
+  live check: supplier-directory page: 2 directory keywords (register, business)
+  AI DRAFT — FOR HUMAN REVIEW ONLY AI judge (rules): looks like a bid page (confidence 0.80) — rules: supplier-directory page: 2 directory keywords (register, business)
+
+Done: 3 verified, 1 candidate (not verified — see reasons above).
+Registry saved. Verified sites are live; candidates are not presented as live.
+DISCOVER_EXIT=0
+```
+
+Result: with zero AI backends configured, `ai list` shows no
+backends, `ai check` shows only the rules provider, and discover
+still verifies the same 3 Louisiana sites live (BidExpress still
+`candidate` on its 403). No Ollama attempt is made anywhere — the
+old `ollama-local (failed)` noise is gone. `cargo build` exit 0,
+warning-free; `cargo test` exit 0, 45 passed, 0 failed.
 
 Two real bugs were found and fixed during this build, by the tests and
 the live runs themselves:

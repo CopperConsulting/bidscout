@@ -1,4 +1,10 @@
 # bidscout AI config — Copper Consulting Agency.
+# DEFAULT: no AI backend is enabled. Out of the box the tool runs on
+# the rules provider only (no key, no model, no harness, no spend) and
+# still works fully: the AI proposes nothing, the live HTTP check
+# decides. To use an AI, uncomment a backend below and fill it in —
+# every backend is opt-in, none is on by default.
+#
 # A LIST of backends, not a single one. Discovery fans out across the
 # enabled backends in parallel; results merge and dedupe by URL; one
 # backend failing never stops the run. No keys are stored in this file:
@@ -14,19 +20,22 @@
 max_concurrency = 3
 backend_timeout_secs = 60
 
-# Local small model via Ollama — free, no key. Enabled by default; if
-# Ollama is not running, this backend fails fast and the rules provider
-# takes over. Install Ollama, then: ollama pull hermes3 && ollama serve
-[[backend]]
-name = "ollama-local"
-mode = "api"
-tier = "light"
-base_url = "http://localhost:11434/v1"
-model = "hermes3"
-cost_hint = 0.0
-enabled = true
-
 # --- Examples (all disabled — uncomment and fill in to use) ---
+# Local small model via Ollama — OPT-IN ONLY, off by default.
+# Local models are VERY heavy: they download gigabytes, need a strong
+# CPU/GPU and lots of RAM, and most computers cannot run them. This
+# backend is NOT enabled out of the box — turn it on only on a machine
+# that can handle it. Install Ollama, then:
+# ollama pull hermes3 && ollama serve
+# [[backend]]
+# name = "ollama-local"
+# mode = "api"
+# tier = "light"
+# base_url = "http://localhost:11434/v1"
+# model = "hermes3"
+# cost_hint = 0.0
+# enabled = true
+
 # Cheap/flash API model for generic tasks (light tier).
 # [[backend]]
 # name = "flash-api"

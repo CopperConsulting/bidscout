@@ -4,7 +4,7 @@ AI-assisted procurement-site discovery for **Copper Consulting Agency** (Baton R
 
 The discovery front-end for the bidding tools: it finds **where bids live** — state by state, municipality by municipality — and keeps a verified registry of contracting sites. `bidfind` / `biddesk` are the tools that work the bids once bidscout has found where they live.
 
-**Status: built and tested locally. NOT deployed, NOT pushed to GitHub yet** — the repo does not exist yet; this is a local build for the owner to review (working name `bidscout`, changeable before the repo is created). There are no clients, no past-performance claims, no testimonials, and no deployed links associated with this tool. See `PROOF.md` for the actual terminal output of the build, tests, and live discovery runs.
+**Status: built and tested locally. Live on GitHub: https://github.com/CopperConsulting/bidscout.** There are no clients, no past-performance claims, no testimonials, and no deployed links associated with this tool. See `PROOF.md` for the actual terminal output of the build, tests, and live discovery runs.
 
 **Discovery only.** bidscout never submits a bid, never creates an account, never auto-registers anywhere. A site is `verified` only after a live HTTP check in the same run classified the page as a real procurement site. The AI proposes and judges; the live check decides.
 
@@ -71,7 +71,7 @@ cargo run -- ai list
 cargo run -- ai check
 
 # Force one backend / one tier for a run
-cargo run -- discover --state LA --ai ollama-local
+cargo run -- discover --state LA --ai flash-api
 cargo run -- discover --state LA --tier heavy
 cargo run -- analyze --file bid-doc.txt --ai frontier-api
 
@@ -130,7 +130,7 @@ The classifier (`src/classifier.rs`) decides `verified` vs `candidate` from the 
 
 ## AI — two modes, many backends, tiered routing
 
-**Every AI output is labeled `AI DRAFT — FOR HUMAN REVIEW ONLY`.** The AI proposes and judges; the live HTTP check decides. No key is configured now, no AI service signup, no spend — backends are configured by the owner later, and the tool works without any of them (rules fallback).
+**Every AI output is labeled `AI DRAFT — FOR HUMAN REVIEW ONLY`.** The AI proposes and judges; the live HTTP check decides. **Out of the box, no AI backend is enabled — the default is the rules provider only** (no key, no model, no harness, no spend), and the tool works fully that way: the AI proposes nothing, the live check decides. No key is configured now, no AI service signup, no spend — backends are configured by the owner later, and only by opting in.
 
 ### Config: a list of backends (`data/ai.toml`)
 
@@ -138,13 +138,17 @@ The classifier (`src/classifier.rs`) decides `verified` vs `candidate` from the 
 max_concurrency = 3        # max parallel backend calls in a fan-out
 backend_timeout_secs = 60  # per-backend timeout
 
+# No [[backend]] entries are enabled by default. Uncomment one below
+# (and fill it in) to opt in. Every backend is opt-in.
+
 [[backend]]
-name = "ollama-local"      # unique name, used by `--ai <name>`
+name = "flash-api"         # unique name, used by `--ai <name>`
 mode = "api"               # "api" or "harness"
 tier = "light"             # "light" (cheap/fast) or "heavy" (big/advanced)
-base_url = "http://localhost:11434/v1"
-model = "hermes3"          # free string — whatever the owner types
-cost_hint = 0.0            # optional relative cost hint (0 = free/local)
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+model = "gpt-4o-mini"      # free string — whatever the owner types
+cost_hint = 0.1            # optional relative cost hint
 enabled = true
 ```
 
@@ -153,14 +157,18 @@ enabled = true
 A plain HTTP client against any OpenAI-compatible chat-completions endpoint. Config is just base URL + API key + model name as free strings — no provider is hardcoded. Works with OpenAI, Anthropic, GLM (Zhipu), local Ollama, or any other OpenAI-compatible provider; the model name is whatever the owner types.
 
 ```toml
-# Local Ollama (free, no key) — the shipped default, enabled
-[[backend]]
-name = "ollama-local"
-mode = "api"
-tier = "light"
-base_url = "http://localhost:11434/v1"
-model = "hermes3"
-cost_hint = 0.0
+# Local Ollama (free, no key) — OPT-IN ONLY, off by default.
+# Local models are VERY heavy: they download gigabytes, need a strong
+# CPU/GPU and lots of RAM, and most computers cannot run them. Do NOT
+# enable this unless the machine can handle it.
+# [[backend]]
+# name = "ollama-local"
+# mode = "api"
+# tier = "light"
+# base_url = "http://localhost:11434/v1"
+# model = "hermes3"
+# cost_hint = 0.0
+# enabled = true
 
 # OpenAI — flash model for generic tasks
 [[backend]]
@@ -195,7 +203,7 @@ cost_hint = 0.1
 
 Keys are **never** stored in the config file: use `api_key_env = "OPENAI_API_KEY"` and put the key in the environment. A direct `api_key` field exists but is not recommended — never commit a key. The key is only checked for emptiness, never logged, never written anywhere.
 
-To use local Ollama: install Ollama, then `ollama pull hermes3 && ollama serve` (any OpenAI-compatible local model works — change `model` to its name).
+To use local Ollama (opt-in only): install Ollama, then `ollama pull hermes3 && ollama serve` (any OpenAI-compatible local model works — change `model` to its name), then uncomment the `ollama-local` entry in `data/ai.toml`. Plain warning: local models are very heavy — gigabytes to download, a strong CPU/GPU and lots of RAM to run — and most computers cannot run them. That is why it is off by default; the tool works fully on rules + live checks without it.
 
 ### Mode 2: harness
 
@@ -261,7 +269,7 @@ The config holds a LIST of backends. Discovery and analysis fan out across all e
 ```sh
 bidscout ai list    # configured backends + health-relevant config + routing table
 bidscout ai check   # ping each backend: API = GET {base}/models, harness = binary + --version
-bidscout discover --state TX --ai ollama-local   # force one backend for the run
+bidscout discover --state TX --ai flash-api   # force one backend for the run
 ```
 
 ### Tiered routing — cheap model for generic work, big model for heavy lifting
@@ -284,20 +292,12 @@ Routing is config-driven (`[routing]` in `data/ai.toml` — task → tier, plus 
 ```sh
 bidscout discover --state LA --tier light    # force the light tier for this run
 bidscout discover --state LA --tier heavy    # force the heavy tier for this run
-bidscout analyze --file bid-doc.txt --ai ollama-local  # force one backend (owner's call)
+bidscout analyze --file bid-doc.txt --ai frontier-api  # force one backend (owner's call)
 ```
 
-**Example multi-backend config** (Ollama local + OpenAI flash + Claude Code harness together — the pattern the tool is built for):
+**Example multi-backend config** (OpenAI flash + GLM + Claude Code harness together — the pattern the tool is built for; local Ollama can be added as an opt-in light backend on a machine that can run it — see the commented entry in `data/ai.toml`):
 
 ```toml
-[[backend]]
-name = "ollama-local"
-mode = "api"
-tier = "light"
-base_url = "http://localhost:11434/v1"
-model = "hermes3"
-cost_hint = 0.0
-
 [[backend]]
 name = "flash-api"
 mode = "api"
@@ -308,6 +308,15 @@ model = "gpt-4o-mini"
 cost_hint = 0.1
 
 [[backend]]
+name = "glm-api"
+mode = "api"
+tier = "light"
+base_url = "https://open.bigmodel.cn/api/paas/v4"
+api_key_env = "GLM_API_KEY"
+model = "glm-5"
+cost_hint = 0.1
+
+[[backend]]
 name = "claude-code"
 mode = "harness"
 tier = "heavy"
@@ -315,7 +324,7 @@ harness = "claude"
 cost_hint = 0.5
 ```
 
-Generic work (propose/judge/extract) fans out across `ollama-local` + `flash-api`; deep analysis goes to `claude-code`; a shaky light judgement escalates to `claude-code` for a second opinion. The full commented version lives in `data/ai.toml`.
+Generic work (propose/judge/extract) fans out across `flash-api` + `glm-api`; deep analysis goes to `claude-code`; a shaky light judgement escalates to `claude-code` for a second opinion. The full commented version lives in `data/ai.toml`.
 
 ### Rules fallback
 
@@ -352,7 +361,7 @@ cargo test
 | `src/ai_config.rs` | Backend list config, tiers, routing table, env bootstrap |
 | `src/ai.rs` | Backends (rules / API / harness), fan-out + merge, judge sharding, escalation |
 | `data/sites.toml` | Site registry (seeded with 4 public Louisiana procurement portals) |
-| `data/ai.toml` | AI backend config (Ollama local enabled; API/harness examples commented) |
+| `data/ai.toml` | AI backend config (no backend enabled by default — rules only; all backends are opt-in examples) |
 | `PROOF.md` | Actual terminal output of `cargo build`, `cargo test`, and live runs |
 | `Cargo.lock` | Generated lockfile |
 | `.gitignore` | Ignores `target/` |

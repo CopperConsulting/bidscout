@@ -344,7 +344,20 @@ impl Backend {
                 proposals: 0,
             },
             Backend::Api(cfg) => {
-                let base = cfg.base_url_or_default();
+                let Some(base) = cfg.base_url() else {
+                    return BackendStatus {
+                        name: cfg.name.clone(),
+                        mode: "api",
+                        tier: cfg.tier.as_str(),
+                        status: "failed",
+                        detail: format!(
+                            "no base_url configured for API backend '{}' — set base_url in data/ai.toml (no default endpoint is assumed)",
+                            cfg.name
+                        ),
+                        millis: started.elapsed().as_millis(),
+                        proposals: 0,
+                    };
+                };
                 let url = format!("{}/models", base.trim_end_matches('/'));
                 let client = match reqwest::Client::builder()
                     .timeout(Duration::from_secs(10))
@@ -373,7 +386,11 @@ impl Backend {
                         mode: "api",
                         tier: cfg.tier.as_str(),
                         status: "ok",
-                        detail: format!("{} reachable (model: {})", base, cfg.model_name()),
+                        detail: format!(
+                            "{} reachable (model: {})",
+                            base,
+                            cfg.model_name().as_deref().unwrap_or("(no model set)")
+                        ),
                         millis: started.elapsed().as_millis(),
                         proposals: 0,
                     },
@@ -480,14 +497,31 @@ struct ApiBackend;
 impl ApiBackend {
     /// One chat-completions call against any OpenAI-compatible endpoint.
     async fn chat(cfg: &BackendConfig, prompt: &str, system: &str) -> Result<String, AiError> {
-        let base = cfg.base_url_or_default();
+        let Some(base) = cfg.base_url() else {
+            return Err(AiError::new(
+                AiErrorKind::Unavailable,
+                format!(
+                    "API backend '{}' has no base_url — set base_url in data/ai.toml (no default endpoint is assumed)",
+                    cfg.name
+                ),
+            ));
+        };
+        let Some(model) = cfg.model_name() else {
+            return Err(AiError::new(
+                AiErrorKind::Unavailable,
+                format!(
+                    "API backend '{}' has no model — set model in data/ai.toml",
+                    cfg.name
+                ),
+            ));
+        };
         let url = format!("{}/chat/completions", base.trim_end_matches('/'));
         let client = reqwest::Client::builder()
             .timeout(Duration::from_secs(cfg.timeout_secs.unwrap_or(60)))
             .build()
             .map_err(|e| AiError::new(AiErrorKind::Http, format!("cannot build HTTP client: {}", e)))?;
         let body = serde_json::json!({
-            "model": cfg.model_name(),
+            "model": model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
