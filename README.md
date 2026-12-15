@@ -6,6 +6,12 @@ The discovery front-end for the bidding tools: it finds **where bids live** — 
 
 **Status: built and tested locally. Live on GitHub: https://github.com/CopperConsulting/bidscout.** There are no clients, no past-performance claims, no testimonials, and no deployed links associated with this tool. See `PROOF.md` for the actual terminal output of the build, tests, and live discovery runs.
 
+Built for Copper Consulting Agency's prime-and-subcontractor middleman
+model: the agency primes small public purchases and subcontracts delivery,
+chasing only work that is within spec and zero-capital / zero-cost to enter
+(no bid bond, deposit, paid registration, or insurance purchase required to
+qualify). This tool supports finding and screening those contracts; it does
+not replace reading the full solicitation or the owner's decision.
 ### Sample snapshot (fictional data)
 
 The bundled examples use invented sample data only — no real bids,

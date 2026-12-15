@@ -3,7 +3,7 @@ name = "bidscout"
 version = "0.1.0"
 edition = "2021"
 description = "AI-assisted procurement-site discovery for Copper Consulting Agency — finds where bids live, state by state, municipality by municipality, and keeps a verified registry of contracting sites"
-license = "MIT OR Apache-2.0"
+license = "LicenseRef-Proprietary"
 
 [[bin]]
 name = "bidscout"
