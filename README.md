@@ -154,6 +154,19 @@ The classifier (`src/classifier.rs`) decides `verified` vs `candidate` from the 
 - `directory` sites need ≥ 2 directory keywords (`supplier`, `directory`, `register`, `business`, …).
 - Login-gated portals are checked as guests: if the public page loads and reads as a bid page, it verifies; if bot protection or a login wall blocks the fetch, it stays `candidate` with the reason recorded. A logged-in check is future work, not faked.
 
+
+## Rules confidence + JEV gate
+
+Every classifier verdict carries a **rules-derived confidence** (`f64`, `0.0..=1.0`) — a documented heuristic, not a calibrated probability and not an AI score. It is computed only from the deterministic evidence already collected (HTTP status, keyword hits, listing links; exact table in `src/classifier.rs` `confidence_for`). Strong corroborated evidence scores high; ambiguous evidence scores low on purpose: a 403 bot wall is 0.30, an empty body 0.40, keywords with no listing link 0.45, a failed fetch 0.25, while a page with no bid evidence at all is a confident negative at 0.90. A bare-minimum pass (3 keywords, 1 listing link) scores 0.65.
+
+`src/jev_gate.rs` turns that into a **screening verdict** so weak evidence can never auto-kill a chaseable site:
+
+- `no_go` **only** when the classifier says "not a bid page" with confidence **>= 0.70** (threshold overridable via the `JEV_THRESHOLD` environment variable; invalid values fall back to 0.70).
+- Confident pass (>= threshold) is `go`; everything else is `review` for a human/agent.
+- `check` and `discover` print the confidence, the gate decision, and the verdict as JSON — the same `ScreeningVerdict` shape the gateway accepts at `POST /api/jev/gate`. A gateway reply is parsed tolerantly, and a hosted `no_go` below its own threshold is downgraded to `review` locally.
+- Hosted JEV access, when enabled by the owner, takes its key at runtime only from the `TYPESAFE_API_KEY` environment variable. No key is baked into source, config, or the container image, and the value is never logged or printed. With no key, the hosted path falls back to `review`; the local rules gate works offline with no key. No gateway base URL is configured in this repo, so bidscout itself makes no hosted call — the gateway caller owns that transport.
+- The gate is advisory output only. It never changes registry behaviour: `is_bid_page` alone still drives `verified` / `candidate` / `dead`, and a low-confidence verdict changes nothing.
+
 ## AI — two modes, many backends, tiered routing
 
 **Every AI output is labeled `AI DRAFT — FOR HUMAN REVIEW ONLY`.** The AI proposes and judges; the live HTTP check decides. **Out of the box, no AI backend is enabled — the default is the rules provider only** (no key, no model, no harness, no spend), and the tool works fully that way: the AI proposes nothing, the live check decides. No key is configured now, no AI service signup, no spend — backends are configured by the owner later, and only by opting in.
@@ -373,7 +386,7 @@ bidscout **never logs in to any portal, never fetches listings itself beyond the
 cargo test
 ```
 
-45 unit tests, covering the registry (upsert never downgrades verified with candidate, verified promotes candidate, verified revives dead, identical upsert is a no-op, check pass/fail transitions incl. dead after 3 failures, region matching incl. statewide sites matching municipality filters, TOML round-trip, date math), the page classifier (bid page vs blog, non-200 never verifies, empty body, directory portal type, keywords without a listing link, whole-word matching, multi-byte characters), the fetcher (unreachable host errors, no panic), the AI config (parsing, routing defaults, tier fallback rules, key resolution from env), and the AI backends (JSON extraction, proposal parsing, judgement parsing, URL normalization/dedupe, rules propose/judge/analyze, API unreachable is an error, harness not-found is a clear error, custom harness round-trips via `cat` and via `printf` JSON, fan-out merge/dedupe, fan-out survives a failing backend, no-backends rules fallback).
+61 unit tests, covering the registry (upsert never downgrades verified with candidate, verified promotes candidate, verified revives dead, identical upsert is a no-op, check pass/fail transitions incl. dead after 3 failures, region matching incl. statewide sites matching municipality filters, TOML round-trip, date math), the page classifier (bid page vs blog, non-200 never verifies, empty body, directory portal type, keywords without a listing link, whole-word matching, multi-byte characters, and the synthetic rules-confidence heuristic), the JEV gate (auto-no-go only at/above threshold, weak pass/fail to review, strict `JEV_THRESHOLD` parsing, no-key hosted fallback to review, gateway JSON round-trip and weak-`no_go` downgrade), the fetcher (unreachable host errors, no panic), the AI config (parsing, routing defaults, tier fallback rules, key resolution from env), and the AI backends (JSON extraction, proposal parsing, judgement parsing, URL normalization/dedupe, rules propose/judge/analyze, API unreachable is an error, harness not-found is a clear error, custom harness round-trips via `cat` and via `printf` JSON, fan-out merge/dedupe, fan-out survives a failing backend, no-backends rules fallback).
 
 ## Files
 
@@ -382,7 +395,8 @@ cargo test
 | `Cargo.toml` | Package manifest (clap, reqwest, serde, serde_json, tokio, toml) |
 | `src/main.rs` | CLI (clap) + discover/add/list/check/export/analyze orchestration |
 | `src/registry.rs` | Site record, region tree, registry load/save, upsert + status rules |
-| `src/classifier.rs` | Page classifier — the HTTP verifier |
+| `src/classifier.rs` | Page classifier — the HTTP verifier, plus rules-derived confidence |
+| `src/jev_gate.rs` | JEV confidence gate — `ScreeningVerdict` JSON for gateway `POST /api/jev/gate`, auto-no-go only >= threshold |
 | `src/fetch.rs` | HTTP fetch with timeout + retries |
 | `src/ai_config.rs` | Backend list config, tiers, routing table, env bootstrap |
 | `src/ai.rs` | Backends (rules / API / harness), fan-out + merge, judge sharding, escalation |

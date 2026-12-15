@@ -14,6 +14,7 @@ mod ai;
 mod ai_config;
 mod classifier;
 mod fetch;
+mod jev_gate;
 mod registry;
 
 use ai::{BackendSet, JudgePage, DRAFT_LABEL};
@@ -291,6 +292,23 @@ fn print_backend_statuses(statuses: &[ai::BackendStatus]) {
     }
 }
 
+
+/// Print rules confidence + the local JEV gate verdict for one checked
+/// site. Advisory output only: the gate never changes registry status,
+/// and a low-confidence verdict changes nothing at all.
+fn print_jev_gate(verdict: &classifier::PageVerdict, url: &str) {
+    let gate = jev_gate::evaluate_local(verdict, jev_gate::threshold_from_env(), Some(url));
+    println!(
+        "  rules confidence: {:.2} | JEV gate: {} (threshold {:.2})",
+        verdict.confidence,
+        gate.decision.as_str(),
+        gate.threshold
+    );
+    if let Ok(json) = jev_gate::gate_request_json(&gate) {
+        println!("  screening verdict (POST {}): {}", jev_gate::GATE_PATH, json);
+    }
+}
+
 /// Discover procurement sites for a region.
 async fn discover(
     reg: &mut Registry,
@@ -406,12 +424,7 @@ async fn discover(
 
     for (site, outcome) in fetched {
         let verdict = match &outcome.error {
-            Some(e) => classifier::PageVerdict {
-                is_bid_page: false,
-                keyword_hits: vec![],
-                listing_links: vec![],
-                reasons: vec![format!("fetch failed: {}", e)],
-            },
+            Some(e) => classifier::PageVerdict::fetch_failed(format!("fetch failed: {}", e)),
             None => classifier::classify(outcome.status, &outcome.body, &site.portal_type),
         };
         let passed = verdict.is_bid_page;
@@ -423,6 +436,7 @@ async fn discover(
             site.check_url()
         );
         println!("  live check: {}", reason);
+        print_jev_gate(&verdict, site.check_url());
         if let Some(j) = judgement_by_url.get(site.check_url()) {
             if let Some(judgement) = &j.judgement {
                 println!(
@@ -504,12 +518,7 @@ async fn add_site(
     println!("Checking {} ...", url);
     let fetched = fetch::fetch(url, 15).await;
     let mut verdict = match &fetched.error {
-        Some(e) => classifier::PageVerdict {
-            is_bid_page: false,
-            keyword_hits: vec![],
-            listing_links: vec![],
-            reasons: vec![format!("fetch failed: {}", e)],
-        },
+        Some(e) => classifier::PageVerdict::fetch_failed(format!("fetch failed: {}", e)),
         None => classifier::classify(fetched.status, &fetched.body, portal_type),
     };
     let mut listing_url = if verdict.is_bid_page {
@@ -551,12 +560,7 @@ async fn add_site(
                     println!("AI suggests the listing page is: {}", link);
                     let fetched2 = fetch::fetch(&link, 15).await;
                     let v2 = match &fetched2.error {
-                        Some(e) => classifier::PageVerdict {
-                            is_bid_page: false,
-                            keyword_hits: vec![],
-                            listing_links: vec![],
-                            reasons: vec![format!("fetch failed: {}", e)],
-                        },
+                        Some(e) => classifier::PageVerdict::fetch_failed(format!("fetch failed: {}", e)),
                         None => classifier::classify(fetched2.status, &fetched2.body, portal_type),
                     };
                     println!("  live check on suggested link: {}", v2.reasons.join("; "));
@@ -577,12 +581,7 @@ async fn add_site(
                 println!("AI extract suggests the listing page is: {}", link);
                 let fetched3 = fetch::fetch(&link, 15).await;
                 let v3 = match &fetched3.error {
-                    Some(e) => classifier::PageVerdict {
-                        is_bid_page: false,
-                        keyword_hits: vec![],
-                        listing_links: vec![],
-                        reasons: vec![format!("fetch failed: {}", e)],
-                    },
+                    Some(e) => classifier::PageVerdict::fetch_failed(format!("fetch failed: {}", e)),
                     None => classifier::classify(fetched3.status, &fetched3.body, portal_type),
                 };
                 println!("  live check on extracted link: {}", v3.reasons.join("; "));
@@ -725,12 +724,7 @@ async fn check_all(
     for (idx, outcome) in fetched {
         let site = &reg.site[idx];
         let verdict = match &outcome.error {
-            Some(e) => classifier::PageVerdict {
-                is_bid_page: false,
-                keyword_hits: vec![],
-                listing_links: vec![],
-                reasons: vec![format!("fetch failed: {}", e)],
-            },
+            Some(e) => classifier::PageVerdict::fetch_failed(format!("fetch failed: {}", e)),
             None => classifier::classify(outcome.status, &outcome.body, &site.portal_type),
         };
         let passed = verdict.is_bid_page;
@@ -742,6 +736,7 @@ async fn check_all(
             site.check_url()
         );
         println!("  live check: {}", reason);
+        print_jev_gate(&verdict, site.check_url());
         if let Some(j) = judgement_by_url.get(site.check_url()) {
             if let Some(judgement) = &j.judgement {
                 println!(

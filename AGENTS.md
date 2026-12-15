@@ -37,6 +37,15 @@ insurance purchase required to qualify).
   cannot run them well. Never make a local model the default or a
   requirement; the tool must work fully without one. Any provider key is
   supplied by the owner at runtime only and is never stored or logged.
+- **JEV gate is advisory.** Classifier confidence is a rules-derived
+  heuristic (documented in `src/classifier.rs`), never a calibrated
+  probability or an AI score. The local gate in `src/jev_gate.rs` may
+  auto-no-go only at confidence >= 0.70 (`JEV_THRESHOLD` env override);
+  everything weaker is `review`. The gate never changes registry
+  behaviour, and a low-confidence verdict changes nothing. Hosted JEV
+  uses `TYPESAFE_API_KEY` from the environment at runtime only — no
+  key baked in, logged, or printed; no key means the hosted path
+  falls back to `review`.
 - **Container-first.** The Dockerfile is the default way to build and run
   this tool (Docker or Podman, same file). Keep it working and non-root
   where the stack allows; bake in no secrets, keys, models, or live data.

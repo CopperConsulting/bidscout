@@ -9,12 +9,100 @@ pub struct PageVerdict {
     /// Does this look like a live bid-listing page (or, for `directory`
     /// portal types, a live supplier directory)?
     pub is_bid_page: bool,
+    /// Rules-derived confidence in `is_bid_page`, in `0.0..=1.0`.
+    ///
+    /// This is a documented heuristic, not a calibrated probability and
+    /// not an AI/model score. It is derived only from the deterministic
+    /// evidence the classifier already collected (HTTP status, keyword
+    /// hits, listing links; see `confidence_for` for the exact table).
+    /// Strong, corroborated evidence scores high; ambiguous evidence
+    /// (e.g. keywords with no listing link, a 403 bot wall, an empty
+    /// body, a failed fetch) scores below the JEV gate threshold so the
+    /// gate routes it to review instead of auto-no-go. Confidence never
+    /// changes `is_bid_page` or any registry status by itself.
+    pub confidence: f64,
     /// Bid/procurement keywords found in the visible text.
     pub keyword_hits: Vec<String>,
     /// Links on the page that look like they lead to bid listings.
     pub listing_links: Vec<String>,
     /// Human-readable reasons for the verdict, recorded in the registry.
     pub reasons: Vec<String>,
+}
+
+
+impl PageVerdict {
+    /// Verdict for a page that could not be fetched at all. Confidence
+    /// is deliberately low (0.25): a network failure says almost
+    /// nothing about whether the site is a bid page, so the JEV gate
+    /// must route it to review, never auto-no-go.
+    pub fn fetch_failed(reason: String) -> Self {
+        PageVerdict {
+            is_bid_page: false,
+            confidence: 0.25,
+            keyword_hits: vec![],
+            listing_links: vec![],
+            reasons: vec![reason],
+        }
+    }
+}
+
+/// Rules-derived confidence heuristic (see `PageVerdict::confidence`).
+///
+/// Exact table (`hits` = distinct keyword hits, `links` = listing links):
+/// - HTTP 404/410: 0.85 (page is gone); 401/403: 0.30 (auth/bot wall —
+///   the page may well exist behind it); any other non-200: 0.50.
+/// - Empty body on HTTP 200: 0.40.
+/// - Directory pass (`hits >= 2`): `0.62 + 0.08*(hits-2)`, capped 0.95.
+/// - Directory fail: `hits == 0` => 0.85, `hits == 1` => 0.55.
+/// - Bid pass (`hits >= 3` and `links >= 1`):
+///   `0.65 + 0.05*min(hits-3, 4) + 0.04*min(links-1, 3)`, capped 0.97.
+///   A bare-minimum pass therefore scores 0.65 — below the default
+///   0.70 gate threshold — and is flagged for review in gate output,
+///   while registry behaviour is unchanged.
+/// - Bid keywords but no listing link (`hits >= 3`, `links == 0`): 0.45.
+/// - Otherwise (weak/no keywords): `hits == 2` => 0.60 with links /
+///   0.65 without; `hits == 1` => 0.75; `hits == 0` => 0.80 with
+///   links / 0.90 without. A page with no bid evidence at all is the
+///   one negative verdict confident enough to auto-no-go.
+fn confidence_for(
+    status: u16,
+    empty_body: bool,
+    is_directory: bool,
+    is_bid_page: bool,
+    hits: usize,
+    links: usize,
+) -> f64 {
+    let c: f64 = if status != 200 {
+        match status {
+            404 | 410 => 0.85,
+            401 | 403 => 0.30,
+            _ => 0.50,
+        }
+    } else if empty_body {
+        0.40
+    } else if is_directory {
+        if is_bid_page {
+            0.62 + 0.08 * (hits.saturating_sub(2) as f64)
+        } else if hits == 0 {
+            0.85
+        } else {
+            0.55
+        }
+    } else if is_bid_page {
+        0.65 + 0.05 * (hits.saturating_sub(3).min(4) as f64)
+            + 0.04 * (links.saturating_sub(1).min(3) as f64)
+    } else if hits >= 3 {
+        0.45 // keywords present but no listing link: ambiguous
+    } else {
+        match (hits, links > 0) {
+            (2, true) => 0.60,
+            (2, false) => 0.65,
+            (1, _) => 0.75,
+            _ if links > 0 => 0.80,
+            _ => 0.90,
+        }
+    };
+    c.clamp(0.0, 0.97)
 }
 
 const BID_KEYWORDS: &[&str] = &[
@@ -170,6 +258,7 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
         reasons.push(format!("HTTP {} — page did not load", status));
         return PageVerdict {
             is_bid_page: false,
+            confidence: confidence_for(status, false, false, false, 0, 0),
             keyword_hits: vec![],
             listing_links: vec![],
             reasons,
@@ -179,6 +268,7 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
         reasons.push("empty response body".to_string());
         return PageVerdict {
             is_bid_page: false,
+            confidence: confidence_for(status, true, false, false, 0, 0),
             keyword_hits: vec![],
             listing_links: vec![],
             reasons,
@@ -200,8 +290,11 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
                 hits.len(),
                 hits.join(", ")
             ));
+            let confidence =
+                confidence_for(status, false, true, true, hits.len(), listing_links.len());
             return PageVerdict {
                 is_bid_page: true,
+                confidence,
                 keyword_hits: hits,
                 listing_links,
                 reasons,
@@ -212,8 +305,11 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
             hits.len(),
             hits.join(", ")
         ));
+        let confidence =
+            confidence_for(status, false, true, false, hits.len(), listing_links.len());
         return PageVerdict {
             is_bid_page: false,
+            confidence,
             keyword_hits: hits,
             listing_links,
             reasons,
@@ -228,8 +324,11 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
             hits.join(", "),
             listing_links.len()
         ));
+        let confidence =
+            confidence_for(status, false, false, true, hits.len(), listing_links.len());
         PageVerdict {
             is_bid_page: true,
+            confidence,
             keyword_hits: hits,
             listing_links,
             reasons,
@@ -239,8 +338,11 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
             "bid keywords present ({}) but no listing link found",
             hits.join(", ")
         ));
+        let confidence =
+            confidence_for(status, false, false, false, hits.len(), listing_links.len());
         PageVerdict {
             is_bid_page: false,
+            confidence,
             keyword_hits: hits,
             listing_links,
             reasons,
@@ -251,8 +353,11 @@ pub fn classify(status: u16, html: &str, portal_type: &str) -> PageVerdict {
             hits.len(),
             hits.join(", ")
         ));
+        let confidence =
+            confidence_for(status, false, false, false, hits.len(), listing_links.len());
         PageVerdict {
             is_bid_page: false,
+            confidence,
             keyword_hits: hits,
             listing_links,
             reasons,
@@ -363,5 +468,94 @@ mod tests {
         let t2 = visible_text("<p>Open bid opportunities</p>");
         let hits2 = keyword_hits(&t2, BID_KEYWORDS);
         assert!(hits2.iter().any(|h| h == "bid"));
+    }
+
+    // --- Synthetic confidence-heuristic tests (no live data) ---
+
+    fn assert_conf(v: &PageVerdict, expected: f64) {
+        assert!(
+            (v.confidence - expected).abs() < 1e-9,
+            "confidence {} != expected {} (reasons: {:?})",
+            v.confidence,
+            expected,
+            v.reasons
+        );
+        assert!((0.0..=1.0).contains(&v.confidence));
+    }
+
+    #[test]
+    fn confidence_strong_bid_page_is_high() {
+        let v = classify(200, BID_PAGE, "custom");
+        assert!(v.is_bid_page);
+        assert!(v.confidence >= 0.70, "confidence {}", v.confidence);
+    }
+
+    #[test]
+    fn confidence_bare_minimum_pass_is_below_gate_threshold() {
+        // Exactly 3 keywords + exactly 1 listing link => 0.65.
+        let html = r#"<html><body><p>bid procurement vendor</p>
+            <a href="/bids">open</a></body></html>"#;
+        let v = classify(200, html, "custom");
+        assert!(v.is_bid_page, "hits: {:?}", v.keyword_hits);
+        assert_conf(&v, 0.65);
+    }
+
+    #[test]
+    fn confidence_no_evidence_page_is_confident_negative() {
+        let v = classify(200, BLOG_PAGE, "custom");
+        assert!(!v.is_bid_page);
+        assert_conf(&v, 0.90);
+    }
+
+    #[test]
+    fn confidence_keywords_without_link_is_ambiguous() {
+        let html = r#"<html><body><p>Procurement bids solicitations RFP vendor</p>
+            <a href="/contact">Contact</a></body></html>"#;
+        let v = classify(200, html, "custom");
+        assert!(!v.is_bid_page);
+        assert_conf(&v, 0.45);
+    }
+
+    #[test]
+    fn confidence_status_codes_reflect_ambiguity() {
+        assert_conf(&classify(403, BID_PAGE, "custom"), 0.30);
+        assert_conf(&classify(401, BID_PAGE, "custom"), 0.30);
+        assert_conf(&classify(404, BID_PAGE, "custom"), 0.85);
+        assert_conf(&classify(500, BID_PAGE, "custom"), 0.50);
+        assert_conf(&classify(200, "   ", "custom"), 0.40);
+    }
+
+    #[test]
+    fn confidence_directory_pass_and_fail() {
+        let v = classify(200, DIRECTORY_PAGE, "directory");
+        assert!(v.is_bid_page);
+        assert!(v.confidence >= 0.62 && v.confidence <= 0.95);
+        let weak = classify(200, "<p>supplier</p>", "directory");
+        assert!(!weak.is_bid_page);
+        assert_conf(&weak, 0.55);
+        let none = classify(200, BLOG_PAGE, "directory");
+        assert!(!none.is_bid_page);
+        assert_conf(&none, 0.85);
+    }
+
+    #[test]
+    fn confidence_fetch_failed_is_low() {
+        let v = PageVerdict::fetch_failed("fetch failed: timeout".to_string());
+        assert!(!v.is_bid_page);
+        assert_conf(&v, 0.25);
+    }
+
+    #[test]
+    fn confidence_always_in_unit_range() {
+        for (status, html, portal) in [
+            (200, BID_PAGE, "custom"),
+            (200, BLOG_PAGE, "custom"),
+            (200, DIRECTORY_PAGE, "directory"),
+            (403, BID_PAGE, "custom"),
+            (200, "", "custom"),
+        ] {
+            let v = classify(status, html, portal);
+            assert!((0.0..=1.0).contains(&v.confidence), "{}", v.confidence);
+        }
     }
 }
